@@ -7,10 +7,9 @@ namespace App\Models;
 use Core\Model;
 
 /**
- * Compte utilisateur (authentification). Pas de CRUD public.
- * Ne jamais envoyer password_hash à Twig ni en JSON.
+ * Liaison simple entre un utilisateur et une equipe.
  */
-final class usersteam extends Model
+final class UserTeam extends Model
 {
-    protected static string $table = 'usersteam';
+    protected static string $table = 'userteam';
 }

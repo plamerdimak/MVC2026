@@ -9,6 +9,9 @@ use App\Models\Team;
 use Core\Controller;
 use Core\Request;
 use Core\ValidationException;
+use App\Models\User;
+use App\Models\UserTeam;
+
 
 final class TeamController extends Controller
 {
@@ -16,17 +19,10 @@ final class TeamController extends Controller
 
     public function index (Request $request): void 
     {
-        $teams = Team :: query (
-            '
-                SELECT teams.id, teams.name, COUNT(userteam.id) AS members_count
-                FROM teams
-                LEFT JOIN usersteam ON userteam.team_id = teams.id 
-                GROUP BY teams.id, teams.name
-                GROUP BY teams.name ASC
-            '
-        );
+        $teams = Team::getAndCountTeam();
+
+        $this->view('teams/index.twig', ['teams' => $teams]);
         
-        $this -> view ('teams/index.twig', ['teams'=>$teams]);
     }
      
     public function create (Request $request) : void 
@@ -58,11 +54,11 @@ final class TeamController extends Controller
             'updated_at'=>$now,
         ]);
 
-        $this ->session->flash('success' , 'Equipe creee.');
-        $this->redirect('/teams/'  . $id);
+        $this->session->flash('success' , 'Equipe creee.');
+        $this->redirect('/teams/'. $id);
     }
 
-    public function show(Request $resquest): void 
+    public function show(Request $request): void 
     {
         $team = Team :: find((int) $request->param('id'));
         if ($team === null) {
@@ -71,22 +67,25 @@ final class TeamController extends Controller
         }
         $teamId = (int) $team ['id'];
 
+       $users = User::getAllUsersWithTeamAndJob($teamId);
+
         $this->view ('teams/show.twig' ,[
             'team' => $team,
             'members'=>$this->membersForTeam ($teamId),
-            'availabe_users' => $this ->availableUsersForTEAM($teamId),
+            'users' => $users,
         ]);
     }
 
      public function addMember(Request $request): void 
     {
+  
         $teamId = (int) $request->param('id');
         if (Team::find($teamId) === null) {
             $this->session->flash('error', 'Equipe introuvable.');
             $this->redirect('/teams');
         }
         $userId = (int) $request->input('user_id', 0);
-        if ($userId <= 0 || User::find($userId) === null) {
+        if ($userId === 0 || User::find($userId) === null) {
             $this->session->flash('error', 'Utilisateur invalide.');
             $this->redirect('/teams/' . $teamId);
         }
@@ -100,7 +99,7 @@ final class TeamController extends Controller
             $this->redirect('/teams/' . $teamId);
         }
         $now = time();  
-        UserTeam::addMember([
+        UserTeam::insert([
             'team_id' => $teamId,
             'user_id' => $userId,
             'created_at' => $now,
@@ -130,35 +129,8 @@ final class TeamController extends Controller
 
      private function membersForTeam(int $teamId): array 
      {
-        return User::query(
-        '
-            SELECT users.id, users.username, users.email,users.role, users.job 
-            FROM  users
-            INNER JOIN usersteam ON usersteam.user_id = users.id
-            WHERE usersteam.team_id = :teamId
-            ORDER BY users.username ASC
-        ', 
-            [ $teamId]
-         );
+        return User::membersForTeam($teamId);
+       
      }
 
-     /**
-      * @return list<array<string, mixed>>
-      */
-     private function availableUsersForTeam(int $teamId): array 
-     {
-        return User::query(
-            '
-                SELECT users.id, users.username, users.email,users.role, users.job 
-                FROM  users
-                WHERE users.id NOT IN (
-                    SELECT  userteam.user_id 
-                    FROM usersteam
-                    WHERE usersteam.team_id = ?
-                )
-                ORDER BY users.username ASC
-            ', 
-          [ $teamId]
-        );
-     }
-}
+} 
